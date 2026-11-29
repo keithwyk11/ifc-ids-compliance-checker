@@ -1,6 +1,10 @@
 # IFC-IDS Compliance Checker
 
+![IFC-IDS Compliance Checker](social-preview.png)
+
 A standalone, browser-based tool for checking an IFC model against an IDS (Information Delivery Specification) file: upload both, pick the specifications to test, and get a per-specification compliance summary with an XLSX report.
+
+![Screenshot](screenshot.png)
 
 ## Important — please read first
 
