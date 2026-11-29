@@ -1,0 +1,2009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IFC-IDS Compliance Checker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS library for XLSX export -->
+    <script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
+    <style>
+        /* Custom CSS variables for colors from IfcTester */
+        :root {
+            --ifctester-green: #97cc64;
+            --ifctester-light-green: #b6cca1;
+            --ifctester-red: #fb5a3e;
+            --ifctester-light-red: #fbb4a8;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7f6;
+            display: flex; /* Use flexbox for sidebar layout */
+            flex-direction: column; /* Changed to column to allow footer at the bottom */
+            min-height: 100vh;
+            padding: 0; /* Remove body padding as it will be applied to child elements */
+            box-sizing: border-box;
+            overflow-x: hidden; /* Prevent horizontal scroll on body */
+        }
+
+        .main-wrapper { /* New wrapper for sidebar and main content */
+            display: flex;
+            align-items: flex-start; /* Align items to the start to make space for content */
+            flex-grow: 1; /* Allows it to take up remaining space vertically */
+        }
+
+        .sidebar {
+            width: 320px; /* Increased initial width for sidebar */
+            min-width: 280px; /* Minimum width to prevent squishing */
+            max-width: 50%; /* Max width relative to viewport */
+            background-color: #ffffff; /* White background for sidebar */
+            padding: 1.5rem;
+            border-right: 1px solid #e2e8f0;
+            height: 100vh; /* Full viewport height */
+            overflow-y: auto; /* Scrollable if content overflows */
+            position: sticky; /* Sticky positioning for persistent sidebar */
+            top: 0; /* Stick to the top */
+            border-radius: 0 1.5rem 1.5rem 0; /* Rounded right corners */
+            box-shadow: 2px 0 15px rgba(0, 0, 0, 0.05);
+            z-index: 10; /* Ensure it stays on top */
+            display: flex;
+            flex-direction: column;
+        }
+
+        .splitter {
+            width: 8px; /* Width of the draggable area */
+            cursor: ew-resize; /* East-west resize cursor */
+            background-color: #cbd5e1; /* Gray-300 */
+            z-index: 11; /* Above sidebar and content */
+            flex-shrink: 0; /* Don't shrink */
+        }
+
+        .main-content-wrapper {
+            flex-grow: 1; /* Allows it to take up remaining space */
+            display: flex;
+            justify-content: center;
+            padding: 2rem; /* Padding for the main content area */
+            overflow-x: auto; /* Allow horizontal scrolling for main content if needed */
+        }
+
+        .container {
+            background-color: #ffffff;
+            padding: 2.5rem;
+            border-radius: 1.5rem; /* More rounded corners */
+            box-shadow: 0 15px 30px rgba(0, 0, 0, 0.1); /* Softer, larger shadow */
+            max-width: 900px; /* Keep max-width for the main content box */
+            width: 100%;
+            text-align: center;
+            border: 1px solid #e2e8f0;
+        }
+
+        input[type="file"] {
+            display: none; /* Hide default input */
+        }
+        .custom-file-upload {
+            display: inline-block;
+            padding: 0.75rem 1.5rem;
+            margin: 0.5rem;
+            cursor: pointer;
+            background-color: #4CAF50; /* A pleasant green */
+            color: white;
+            border-radius: 0.75rem; /* Rounded corners for buttons */
+            transition: background-color 0.3s ease, transform 0.2s ease;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            font-weight: 600;
+        }
+        .custom-file-upload:hover {
+            background-color: #45a049;
+            transform: translateY(-2px);
+        }
+        .custom-file-upload:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        .button-primary {
+            background-color: #3B82F6; /* Tailwind blue-500 */
+        }
+        .button-primary:hover {
+            background-color: #2563EB; /* Tailwind blue-600 */
+        }
+        .button-secondary { /* New style for export button */
+            background-color: #6B7280; /* Tailwind gray-500 */
+        }
+        .button-secondary:hover {
+            background-color: #4B5563; /* Tailwind gray-600 */
+        }
+        .results-box {
+            margin-top: 2rem;
+            padding: 1.5rem;
+            border-radius: 1rem;
+            text-align: left;
+            background-color: #f0f8ff; /* Light blue background for results */
+            border: 1px solid #bfdbfe; /* Blue border */
+            min-height: 100px; /* Ensure some height even if empty */
+            overflow-y: auto; /* Enable vertical scrolling for long results */
+            max-height: 600px; /* Max height for scrollable area */
+        }
+        .filename {
+            font-size: 0.9rem;
+            color: #64748b; /* Slate gray */
+            margin-top: 0.25rem;
+            display: block;
+        }
+        .loading-spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3B82F6;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 1rem auto;
+            display: none; /* Hidden by default */
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .disclaimer {
+            font-size: 0.85rem;
+            color: #ef4444; /* Red */
+            margin-top: 1.5rem;
+            padding: 1rem;
+            background-color: #fef2f2; /* Light red background */
+            border: 1px solid #fca5a5; /* Red border */
+            border-radius: 0.75rem;
+        }
+        /* Toggle Switch Styling */
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 34px;
+            margin-left: 1rem;
+        }
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            -webkit-transition: .4s;
+            transition: .4s;
+            border-radius: 34px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 26px;
+            width: 26px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            -webkit-transition: .4s;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        input:checked + .slider {
+            background-color: #2196F3;
+        }
+        input:focus + .slider {
+            box-shadow: 0 0 1px #2196F3;
+        }
+        input:checked + .slider:before {
+            -webkit-transform: translateX(26px);
+            -ms-transform: translateX(26px);
+            transform: translateX(26px);
+        }
+        /* Rounded sliders */
+        .slider.round {
+            border-radius: 34px;
+        }
+        .slider.round:before {
+            border-radius: 50%;
+        }
+
+        /* IfcTester-like Results Styling */
+        .summary-header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .summary-percentage-container {
+            width: 100%;
+            background-color: #ddd;
+            border-radius: 5px;
+            margin-top: 10px;
+            overflow: hidden; /* Ensures the percentage bar doesn't overflow rounded corners */
+        }
+        .summary-percentage-bar {
+            text-align: left;
+            padding-top: 5px;
+            padding-left: 10px; /* Added padding for text */
+            padding-bottom: 5px;
+            color: white;
+            border-radius: 5px;
+            white-space: nowrap;
+            min-width: 0%; /* Allow it to be 0% */
+            transition: width 0.5s ease-in-out; /* Smooth transition for width changes */
+        }
+        .status-item {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 5px;
+            margin-right: 8px;
+            border: 1px solid #eee;
+            font-size: 0.9em;
+        }
+        .status-pass {
+            background-color: var(--ifctester-green); /* IfcTester green */
+            color: #333;
+        }
+        .status-fail {
+            background-color: var(--ifctester-red); /* IfcTester red */
+            color: #fff;
+            font-weight: bold;
+        }
+        .status-skipped {
+            background-color: #f5f5f5; /* Light gray */
+            color: #333;
+        }
+        .status-unspecified {
+            background-color: #ffd37f; /* Orange */
+            color: #a30;
+        }
+
+        .section-separator {
+            margin: 20px 0;
+            border: none;
+            border-top: 1px solid #ccc;
+        }
+
+        .validation-section {
+            display: flex;
+            flex-wrap: wrap; /* Allows wrapping on smaller screens */
+            gap: 20px; /* Space between info and results */
+            margin-bottom: 20px;
+            border: 1px solid #e2e8f0; /* Soft border for the section */
+            border-radius: 1rem;
+            padding: 1.5rem;
+            background-color: #ffffff;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
+        }
+
+        .section-info {
+            flex: 1; /* Takes available space */
+            min-width: 250px; /* Minimum width before wrapping */
+        }
+
+        .section-results {
+            flex: 2; /* Takes more space for results */
+            min-width: 350px; /* Minimum width before wrapping */
+            padding: 1.5rem;
+            border-radius: 0.75rem;
+            background-color: #f8faff; /* Lighter background for results */
+            border: 1px solid #e0e7ff;
+            overflow-x: auto; /* Enable horizontal scrolling for tables within */
+        }
+
+        .section-info h3 {
+            margin-top: 0;
+            font-size: 1.25rem;
+            color: #1f2937; /* Darker gray for headings */
+            margin-bottom: 1rem;
+        }
+
+        .section-results ul, .section-results ol {
+            padding-left: 20px;
+            margin-top: 0.5rem;
+        }
+        .section-results li {
+            padding: 8px 0;
+            border-bottom: 1px dashed #e2e8f0;
+            font-size: 0.95rem;
+            color: #374151;
+        }
+        .section-results li:last-child {
+            border-bottom: none;
+        }
+
+        /* Details/Summary for expandability */
+        details {
+            margin-top: 10px;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.5rem;
+            background-color: #f9fafb;
+            padding: 0.75rem 1rem;
+        }
+        summary {
+            font-weight: 600;
+            cursor: pointer;
+            color: #2196F3; /* Blue for clickable summary */
+            display: flex;
+            align-items: center;
+            list-style: none; /* Remove default marker */
+        }
+        summary::-webkit-details-marker {
+            display: none;
+        }
+        summary:before {
+            content: '▶'; /* Right arrow for closed */
+            margin-right: 0.5rem;
+            transition: transform 0.2s ease;
+        }
+        details[open] > summary:before {
+            content: '▼'; /* Down arrow for open */
+            transform: rotate(0deg);
+        }
+
+        /* Status colors for list items within requirements */
+        li.pass-item { background-color: var(--ifctester-light-green); }
+        li.fail-item { background-color: var(--ifctester-light-red); color: #900; }
+        li.skipped-item { background-color: #f5f5f5; color: #333; }
+        li.unspecified-item { background-color: #ffd37f; color: #a30; }
+
+        /* Tables for failed elements */
+        .results-table {
+            width: 100%; /* Make table take full width of its container */
+            border-collapse: collapse;
+            margin-top: 15px;
+            border-radius: 0.5rem;
+            overflow: hidden; /* Ensures rounded corners apply to content */
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        }
+        .results-table th, .results-table td {
+            padding: 10px 15px;
+            text-align: left;
+            border-bottom: 1px solid #eef2f6; /* Lighter border for table rows */
+        }
+        .results-table th {
+            background-color: #e2e8f0;
+            font-weight: 600;
+            color: #475569;
+            text-transform: uppercase;
+            font-size: 0.85rem;
+        }
+        .results-table tbody tr:nth-child(odd) {
+            background-color: #f9fafb;
+        }
+        .results-table tbody tr:hover {
+            background-color: #eff6ff;
+        }
+        .results-table.pass-table { border-bottom: 2px solid var(--ifctester-green); }
+        .results-table.fail-table { border-bottom: 2px solid var(--ifctester-red); }
+        .warning-text {
+            color: #eab308; /* Tailwind yellow-500 */
+            font-weight: bold;
+        }
+        .error-text {
+            color: #ef4444; /* Tailwind red-500 */
+            font-weight: bold;
+        }
+        .success-text {
+            color: #22c55e; /* Tailwind green-500 */
+            font-weight: bold;
+        }
+
+        /* Sidebar specific styles */
+        .sidebar-checkbox-group {
+            margin-top: 1rem;
+            padding-left: 0.5rem;
+            flex-grow: 1; /* Allow content to grow */
+            overflow-y: auto; /* Enable scrolling for specs */
+        }
+        .sidebar-checkbox-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+            color: #374151;
+        }
+        .sidebar-checkbox-item input[type="checkbox"] {
+            margin-right: 0.5rem;
+            min-width: 16px;
+            min-height: 16px;
+        }
+
+        .sidebar-spec-details {
+            margin-left: 1rem;
+            font-size: 0.8rem;
+            color: #6b7280;
+            padding-top: 0.25rem;
+            padding-bottom: 0.25rem;
+            border-left: 2px solid #e2e8f0;
+            padding-left: 0.5rem;
+            margin-top: 0.25rem;
+        }
+
+        .sidebar-spec-details p {
+            margin-bottom: 0.1rem;
+            line-height: 1.3;
+        }
+
+        /* Tooltip styles */
+        .tooltip-container {
+            position: relative;
+            display: inline-block;
+            cursor: help;
+        }
+
+        .tooltip-text {
+            visibility: hidden;
+            background-color: #333;
+            color: #fff;
+            text-align: left; /* Align tooltip text left */
+            border-radius: 6px;
+            padding: 5px 8px;
+            position: absolute;
+            z-index: 20; /* Higher z-index for tooltips */
+            bottom: 125%; /* Position above the element */
+            left: 50%;
+            transform: translateX(-50%);
+            opacity: 0;
+            transition: opacity 0.3s;
+            white-space: normal; /* Allow text wrapping in tooltip */
+            min-width: 150px;
+            max-width: 300px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+
+        .tooltip-container:hover .tooltip-text {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        /* Tooltip arrow */
+        .tooltip-text::after {
+            content: "";
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            margin-left: -5px;
+            border-width: 5px;
+            border-style: solid;
+            border-color: #333 transparent transparent transparent;
+        }
+
+        /* Search input styling */
+        .search-input-container {
+            position: relative;
+            margin-bottom: 1rem;
+        }
+        .search-input-container input {
+            width: 100%;
+            padding: 0.5rem 1rem 0.5rem 2.5rem; /* Left padding for icon */
+            border: 1px solid #d1d5db;
+            border-radius: 0.5rem;
+            box-shadow: inset 0 1px 2px rgba(0,0,0,0.05);
+            font-size: 0.9rem;
+        }
+        .search-input-container svg {
+            position: absolute;
+            left: 0.75rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #9ca3af; /* Gray-400 */
+        }
+        .highlight {
+            background-color: #fff9c4; /* Light yellow for highlighting */
+            font-weight: bold;
+        }
+        .gemini-loading-indicator {
+            display: none; /* Hidden by default */
+            font-size: 0.85rem;
+            color: #4f46e5; /* Indigo */
+            margin-top: 1rem;
+            margin-bottom: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="main-wrapper">
+        <aside class="sidebar" id="sidebar">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">Select Specifications</h2>
+            <div class="search-input-container">
+                <input type="text" id="sidebarSearchInput" placeholder="Search specifications...">
+                <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
+                    <path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd"></path>
+                </svg>
+            </div>
+            <div id="specificationSelection" class="sidebar-checkbox-group">
+                <p class="text-gray-500">Upload IDS file to see specifications.</p>
+            </div>
+        </aside>
+
+        <div class="splitter" id="splitter"></div>
+
+        <div class="main-content-wrapper">
+            <div class="container">
+                <h1 class="text-4xl font-extrabold text-gray-900 mb-6">IFC-IDS Compliance Checker</h1>
+                <p class="text-gray-600 mb-8 text-lg">Upload your .ids and .ifc files to perform a basic, simplified compliance check.</p>
+
+                <div class="disclaimer mb-8">
+                    <strong>Important Disclaimer:</strong> This tool provides a highly simplified demonstration of compliance checking. It performs basic text pattern matching and *does not* fully parse or validate IFC or IDS files according to their complex schemas. For robust validation, dedicated IFC and IDS parsing libraries are required. <br><br>
+                    <strong>Explanation:</strong> The explanation section provides additional insights based on a simplified prompt, not full IFC model analysis.
+                </div>
+
+                <div class="flex flex-col md:flex-row justify-center items-center gap-6 mb-8">
+                    <div>
+                        <label for="idsFile" class="custom-file-upload">
+                            Upload IDS File (.ids)
+                        </label>
+                        <input type="file" id="idsFile" accept=".ids" />
+                        <span id="idsFileName" class="filename">No file chosen</span>
+                    </div>
+                    <div>
+                        <label for="ifcFile" class="custom-file-upload">
+                            Upload IFC File (.ifc)
+                        </label>
+                        <input type="file" id="ifcFile" accept=".ifc" />
+                        <span id="ifcFileName" class="filename">No file chosen</span>
+                    </div>
+                </div>
+
+                <!-- New Toggle Buttons for Validation Options -->
+                <div class="flex flex-col md:flex-row items-center justify-center gap-4 mb-8 flex-wrap">
+                    <!-- Check Entity Type -->
+                    <div class="flex items-center tooltip-container">
+                        <span class="text-gray-700 font-medium">Check Entity Type</span>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="checkEntityType" checked>
+                            <span class="slider round"></span>
+                        </label>
+                        <span class="tooltip-text">
+                            If checked, the IFC entity type must match the IDS specification's entity type. If unchecked, this criterion is ignored.
+                        </span>
+                    </div>
+
+                    <!-- Check Property Set Name -->
+                    <div class="flex items-center tooltip-container">
+                        <span class="text-gray-700 font-medium">Check Property Set</span>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="checkPropertySet" checked>
+                            <span class="slider round"></span>
+                        </label>
+                        <span class="tooltip-text">
+                            If checked, the IFC entity's property must be found within a property set matching the IDS specification's property set name. If unchecked, this criterion is ignored.
+                        </span>
+                    </div>
+
+                    <!-- Check Property Name -->
+                    <div class="flex items-center tooltip-container">
+                        <span class="text-gray-700 font-medium">Check Property Name</span>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="checkPropertyName" checked>
+                            <span class="slider round"></span>
+                        </label>
+                        <span class="tooltip-text">
+                            If checked, the IFC entity must have a property matching the IDS specification's property name. If unchecked, this criterion is ignored.
+                        </span>
+                    </div>
+
+                    <!-- Check Value Constraints -->
+                    <div class="flex items-center tooltip-container">
+                        <span class="text-gray-700 font-medium">Check Value Constraint</span>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="checkValueConstraint" checked>
+                            <span class="slider round"></span>
+                        </label>
+                        <span class="tooltip-text">
+                            If checked, the IFC property's value must adhere to the IDS specification's value constraint (e.g., specific string, regex, enumeration, bounds). If unchecked, this criterion is ignored.
+                        </span>
+                    </div>
+
+                    <!-- Allow Lax Sub-Property Values (dependent on Check Value Constraint) -->
+                    <div class="flex items-center tooltip-container">
+                        <span class="text-gray-700 font-medium">Allow Lax Sub-Property Values</span>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="allowLaxSubPropertyValues" checked>
+                            <span class="slider round"></span>
+                        </label>
+                        <span class="tooltip-text">
+                            If 'Check Value Constraint' is enabled, this allows a more lenient search for sub-property values within the raw IFC entity attributes, which might not be explicitly parsed.
+                        </span>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-center mb-8">
+                    <button id="validateBtn" class="custom-file-upload button-primary" disabled>
+                        Validate Compliance
+                    </button>
+                    <button id="exportExcelBtn" class="custom-file-upload button-secondary ml-4" disabled>
+                        Export to Excel (.xlsx)
+                    </button>
+                    <button id="activateAiBtn" class="custom-file-upload button-secondary ml-4" disabled>
+                        Generate Explanation
+                    </button>
+                </div>
+
+                <div class="loading-spinner" id="loadingSpinner"></div>
+                <div class="gemini-loading-indicator" id="geminiLoadingIndicator">
+                    Checking Compliance....
+                </div>
+
+                <div class="results-box" id="results">
+                    <h2 class="text-2xl font-semibold text-gray-800 mb-4">Validation Results:</h2>
+                    <div class="search-input-container">
+                        <input type="text" id="resultsSearchInput" placeholder="Search results...">
+                        <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd"></path>
+                        </svg>
+                    </div>
+                    <div id="summarySection" class="summary-header hidden">
+                        <h3 class="text-xl font-bold text-gray-700 mb-2">Overall Compliance Summary</h3>
+                        <div class="mb-4 text-left">
+                            <span id="passCount" class="status-item status-pass">0 Passed</span>
+                            <span id="failCount" class="status-item status-fail">0 Failed</span>
+                            <span id="skippedCount" class="status-item status-skipped">0 Skipped</span>
+                            <span id="unspecifiedCount" class="status-item status-unspecified">0 Unspecified</span>
+                        </div>
+                        <div class="summary-percentage-container">
+                            <div id="complianceBar" class="summary-percentage-bar bg-green-500" style="width: 0%;"></div>
+                        </div>
+                        <p id="compliancePercentage" class="text-lg font-semibold mt-2 text-gray-700">0% Compliant</p>
+                    </div>
+                    <div id="validationResultsContent" class="mt-4">
+                        <p class="text-gray-500">Upload IDS and IFC files and click "Validate Compliance" to see results.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="w-full text-center p-4 text-sm mt-8 text-gray-600">
+        <p>&copy; 2025 The BIM Catalyst. All rights reserved | Designed by Keith Wong</p>
+    </footer>
+
+    <script>
+        // Global variables for file contents and parsed IDS data
+        let idsFileContent = null;
+        let ifcFileContent = null;
+        let idsParsedData = {}; // Stores parsed IDS XML structure
+        let validationResults = []; // Stores detailed validation outcomes
+
+        // DOM Elements
+        const idsFileInput = document.getElementById('idsFile');
+        const idsFileNameSpan = document.getElementById('idsFileName');
+        const ifcFileInput = document.getElementById('ifcFile');
+        const ifcFileNameSpan = document.getElementById('ifcFileName');
+        const validateBtn = document.getElementById('validateBtn');
+        const exportExcelBtn = document.getElementById('exportExcelBtn');
+        const activateAiBtn = document.getElementById('activateAiBtn'); // New AI activation button
+        const loadingSpinner = document.getElementById('loadingSpinner');
+        const geminiLoadingIndicator = document.getElementById('geminiLoadingIndicator'); // New
+        const resultsDiv = document.getElementById('results');
+        const validationResultsContentDiv = document.getElementById('validationResultsContent');
+        const summarySection = document.getElementById('summarySection');
+        const passCountSpan = document.getElementById('passCount');
+        const failCountSpan = document.getElementById('failCount');
+        const skippedCountSpan = document.getElementById('skippedCount');
+        const unspecifiedCountSpan = document.getElementById('unspecifiedCount');
+        const complianceBar = document.getElementById('complianceBar');
+        const compliancePercentage = document.getElementById('compliancePercentage');
+        
+        // New Toggle Elements
+        const checkEntityTypeToggle = document.getElementById('checkEntityType');
+        const checkPropertySetToggle = document.getElementById('checkPropertySet');
+        const checkPropertyNameToggle = document.getElementById('checkPropertyName');
+        const checkValueConstraintToggle = document.getElementById('checkValueConstraint');
+        const allowLaxSubPropertyValuesToggle = document.getElementById('allowLaxSubPropertyValues');
+
+        const sidebar = document.getElementById('sidebar');
+        const splitter = document.getElementById('splitter');
+        const mainContentWrapper = document.getElementById('main-content-wrapper');
+        const specificationSelectionDiv = document.getElementById('specificationSelection');
+        const sidebarSearchInput = document.getElementById('sidebarSearchInput');
+        const resultsSearchInput = document.getElementById('resultsSearchInput');
+
+        let currentResultsHtml = ''; // Store the raw HTML for results for re-highlighting
+
+        // Sidebar resizing functionality
+        let isResizing = false;
+        splitter.addEventListener('mousedown', (e) => {
+            isResizing = true;
+            document.addEventListener('mousemove', handleMouseMove);
+            document.addEventListener('mouseup', handleMouseUp);
+            document.body.style.cursor = 'ew-resize';
+            sidebar.style.userSelect = 'none'; // Prevent text selection during resize
+            mainContentWrapper.style.userSelect = 'none';
+        });
+
+        function handleMouseMove(e) {
+            if (!isResizing) return;
+            const newWidth = e.clientX;
+            // Ensure sidebar width is within reasonable bounds (e.g., 200px to 50% of viewport)
+            const minWidth = 280;
+            const maxWidth = window.innerWidth * 0.5;
+            const constrainedWidth = Math.min(Math.max(newWidth, minWidth), maxWidth);
+            sidebar.style.width = `${constrainedWidth}px`;
+        }
+
+        function handleMouseUp() {
+            isResizing = false;
+            document.removeEventListener('mousemove', handleMouseMove);
+            document.removeEventListener('mouseup', handleMouseUp);
+            document.body.style.cursor = 'default';
+            sidebar.style.userSelect = '';
+            mainContentWrapper.style.userSelect = '';
+        }
+
+        // --- Utility Functions ---
+
+        /**
+         * Safely gets text content from an XML node.
+         * @param {Element} node - The XML node.
+         * @param {string} tagName - The name of the child tag to extract text from.
+         * @returns {string} The text content or an empty string if not found.
+         */
+        function getXmlTextContent(node, tagName) {
+            const element = node.querySelector(tagName);
+            return element ? element.textContent.trim() : '';
+        }
+
+        /**
+         * Escapes special characters for XML output.
+         * @param {string} unsafe - The string to escape.
+         * @returns {string} The escaped string.
+         */
+        function escapeXml(unsafe) {
+            return unsafe.replace(/[<>&'"]/g, function (c) {
+                switch (c) {
+                    case '<': return '&lt;';
+                    case '>': return '&gt;';
+                    case '&': return '&amp;';
+                    case '\'': return '&apos;';
+                    case '"': return '&quot;';
+                }
+            });
+        }
+
+        /**
+         * Populates the sidebar with IDS specifications from the parsed IDS data.
+         * Includes search/filter functionality.
+         * @param {string} searchTerm - Optional search term to filter specifications.
+         */
+        function populateSidebar(searchTerm = '') {
+            specificationSelectionDiv.innerHTML = ''; // Clear previous content
+            const lowerCaseSearchTerm = searchTerm.toLowerCase();
+
+            if (Object.keys(idsParsedData).length === 0 || !idsParsedData.specifications || idsParsedData.specifications.length === 0) {
+                specificationSelectionDiv.innerHTML = '<p class="text-gray-500">Upload IDS file to see specifications.</p>';
+                validateBtn.disabled = true;
+                exportExcelBtn.disabled = true;
+                activateAiBtn.disabled = true; // Also disable AI button
+                return;
+            }
+
+            // Group specifications by entity for better organization in the sidebar
+            const groupedSpecs = {};
+            idsParsedData.specifications.forEach(spec => {
+                const entityName = spec.applicability.entity || 'Unspecified Entity';
+                if (!groupedSpecs[entityName]) {
+                    groupedSpecs[entityName] = [];
+                }
+                groupedSpecs[entityName].push(spec);
+            });
+
+            let anySpecsDisplayed = false;
+
+            for (const entityName in groupedSpecs) {
+                const entitySpecs = groupedSpecs[entityName];
+                const filteredEntitySpecs = entitySpecs.filter(spec => {
+                    const specName = spec.spec.name.toLowerCase();
+                    const specDescription = spec.spec.description.toLowerCase();
+                    const propertyName = spec.property.name.toLowerCase();
+                    const propertySet = spec.property.propertySet.toLowerCase();
+                    const valueConstraint = JSON.stringify(spec.property.valueConstraint).toLowerCase(); // Include value constraint in search
+                    return specName.includes(lowerCaseSearchTerm) ||
+                           specDescription.includes(lowerCaseSearchTerm) ||
+                           propertyName.includes(lowerCaseSearchTerm) ||
+                           propertySet.includes(lowerCaseSearchTerm) ||
+                           valueConstraint.includes(lowerCaseSearchTerm);
+                });
+
+                if (filteredEntitySpecs.length > 0) {
+                    anySpecsDisplayed = true;
+                    const entityDetails = document.createElement('details');
+                    entityDetails.className = 'mb-2';
+                    entityDetails.open = (lowerCaseSearchTerm !== ''); // Keep open if searching, otherwise collapsed by default
+
+                    const entitySummary = document.createElement('summary');
+                    entitySummary.className = 'text-gray-800 font-semibold cursor-pointer py-1 flex items-center';
+                    
+                    const groupCheckbox = document.createElement('input');
+                    groupCheckbox.type = 'checkbox';
+                    groupCheckbox.className = 'mr-2'; // Add some margin
+                    groupCheckbox.id = `group-checkbox-${entityName.replace(/\s/g, '-')}`;
+                    
+                    // Set initial state of group checkbox based on children's selected state
+                    const allChildrenSelected = filteredEntitySpecs.every(spec => spec.selected);
+                    const noChildrenSelected = filteredEntitySpecs.every(spec => !spec.selected);
+                    if (allChildrenSelected) {
+                        groupCheckbox.checked = true;
+                        groupCheckbox.indeterminate = false;
+                    } else if (noChildrenSelected) {
+                        groupCheckbox.checked = false;
+                        groupCheckbox.indeterminate = false;
+                    } else {
+                        groupCheckbox.checked = false; // Or true, depending on desired partial behavior
+                        groupCheckbox.indeterminate = true;
+                    }
+
+                    groupCheckbox.addEventListener('change', (e) => {
+                        const isChecked = e.target.checked;
+                        filteredEntitySpecs.forEach(spec => {
+                            spec.selected = isChecked;
+                            const individualCheckbox = document.getElementById(`spec-${spec.id}`);
+                            if (individualCheckbox) {
+                                individualCheckbox.checked = isChecked;
+                            }
+                        });
+                        // Update the validate button state after group change
+                        validateBtn.disabled = !idsParsedData.specifications.some(s => s.selected);
+                    });
+
+                    entitySummary.appendChild(groupCheckbox);
+                    const entityTextSpan = document.createElement('span');
+                    entityTextSpan.textContent = entityName;
+                    entitySummary.appendChild(entityTextSpan);
+                    entityDetails.appendChild(entitySummary);
+
+                    const ul = document.createElement('ul');
+                    ul.className = 'ml-4 mt-1 space-y-1';
+
+                    filteredEntitySpecs.forEach(spec => {
+                        const li = document.createElement('li');
+                        li.className = 'sidebar-checkbox-item group';
+
+                        const checkbox = document.createElement('input');
+                        checkbox.type = 'checkbox';
+                        checkbox.id = `spec-${spec.id}`;
+                        checkbox.checked = spec.selected; // Retain selection state
+                        checkbox.dataset.specId = spec.id; // Store ID for easy access
+                        checkbox.addEventListener('change', () => {
+                            spec.selected = checkbox.checked; // Update selection state in data
+                            // If no specs are selected, disable the validate button
+                            validateBtn.disabled = !idsParsedData.specifications.some(s => s.selected);
+
+                            // Update parent group checkbox state
+                            const currentGroupSpecs = groupedSpecs[entityName];
+                            const currentGroupAllSelected = currentGroupSpecs.every(s => s.selected);
+                            const currentGroupNoSelected = currentGroupSpecs.every(s => !s.selected);
+
+                            if (currentGroupAllSelected) {
+                                groupCheckbox.checked = true;
+                                groupCheckbox.indeterminate = false;
+                            } else if (currentGroupNoSelected) {
+                                groupCheckbox.checked = false;
+                                groupCheckbox.indeterminate = false;
+                            } else {
+                                groupCheckbox.checked = false; // Cannot be fully checked if indeterminate
+                                groupCheckbox.indeterminate = true;
+                            }
+                        });
+                        li.appendChild(checkbox);
+
+                        const label = document.createElement('label');
+                        label.htmlFor = `spec-${spec.id}`;
+                        label.className = 'flex-1 cursor-pointer hover:text-blue-600 transition-colors duration-200';
+                        label.textContent = spec.spec.name || 'Unnamed Specification';
+                        li.appendChild(label);
+
+                        // Tooltip for more details
+                        const tooltipContainer = document.createElement('div');
+                        tooltipContainer.className = 'tooltip-container ml-2 text-gray-400 hover:text-gray-700';
+                        tooltipContainer.innerHTML = `
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span class="tooltip-text">
+                                <p><strong>Spec Name:</strong> ${spec.spec.name || 'N/A'}</p>
+                                <p><strong>Description:</strong> ${spec.spec.description || 'N/A'}</p>
+                                <p><strong>Entity:</strong> ${spec.applicability.entity || 'N/A'}</p>
+                                <p><strong>Predefined Type:</strong> ${spec.applicability.predefinedType || 'N/A'}</p>
+                                <p><strong>Property Set:</strong> ${spec.property.propertySet || 'N/A'}</p>
+                                <p><strong>Property Name:</strong> ${spec.property.name || 'N/A'}</p>
+                                <p><strong>Data Type:</strong> ${spec.property.dataType || 'N/A'}</p>
+                                <p><strong>Measure:</strong> ${spec.property.measure || 'N/A'}</p>
+                                <p><strong>Unit:</strong> ${spec.property.unit || 'N/A'}</p>
+                                <p><strong>Min Occurs (Property):</strong> ${spec.property.minOccurs || 'N/A'}</p>
+                                <p><strong>Max Occurs (Property):</strong> ${spec.property.maxOccurs || 'N/A'}</p>
+                                <p><strong>Value Constraint:</strong> ${formatValueConstraintForDisplay(spec.property.valueConstraint)}</p>
+                            </span>
+                        `;
+                        li.appendChild(tooltipContainer);
+
+                        ul.appendChild(li);
+                    });
+                    entityDetails.appendChild(ul);
+                    specificationSelectionDiv.appendChild(entityDetails);
+                }
+            }
+
+            if (!anySpecsDisplayed) {
+                specificationSelectionDiv.innerHTML = '<p class="text-gray-500">No specifications match your search.</p>';
+                validateBtn.disabled = true;
+                exportExcelBtn.disabled = true;
+                activateAiBtn.disabled = true; // Disable AI button if no specs
+            } else {
+                 // Check if any specs are currently selected to enable/disable validate button
+                validateBtn.disabled = !idsParsedData.specifications.some(s => s.selected);
+                exportExcelBtn.disabled = (idsFileContent === null && ifcFileContent === null); // Export enabled if any file is loaded
+                activateAiBtn.disabled = true; // AI button always disabled until validation is run
+            }
+        }
+
+        /**
+         * Formats the value constraint object into a human-readable string for display.
+         * @param {object} valueConstraint - The valueConstraint object from IDS data.
+         * @returns {string} A formatted string.
+         */
+        function formatValueConstraintForDisplay(valueConstraint) {
+            if (!valueConstraint || valueConstraint.type === 'none') {
+                return 'Required to exist (no specific value constraint)';
+            }
+            switch (valueConstraint.type) {
+                case 'string':
+                    return `Exactly: "${valueConstraint.value || 'N/A'}"`;
+                case 'regex':
+                    return `Pattern (Regex): "${valueConstraint.pattern || valueConstraint.expression || 'N/A'}"`;
+                case 'enumeration':
+                    return `Enumeration: [${(valueConstraint.enum || []).join(', ')}]`;
+                case 'bounded':
+                    let bounds = [];
+                    if (valueConstraint.minInclusive) bounds.push(`Min Inclusive: ${valueConstraint.minInclusive}`);
+                    if (valueConstraint.maxInclusive) bounds.push(`Max Inclusive: ${valueConstraint.maxInclusive}`);
+                    if (valueConstraint.minExclusive) bounds.push(`Min Exclusive: ${valueConstraint.minExclusive}`);
+                    if (valueConstraint.maxExclusive) bounds.push(`Max Exclusive: ${valueConstraint.maxExclusive}`);
+                    if (valueConstraint.value) bounds.push(`Specific Value: ${valueConstraint.value}`); // If a direct value is also given for a bounded type
+                    return `Bounded: ${bounds.length > 0 ? bounds.join(', ') : 'N/A'}`;
+                case 'boolean':
+                    return `Boolean: ${valueConstraint.value === true ? 'True' : 'False'}`;
+                default:
+                    // Fallback for custom expressions or unknown types
+                    if (valueConstraint.expression) {
+                        return `Custom Expression: "${valueConstraint.expression}"`;
+                    }
+                    return `Type: ${valueConstraint.type}`;
+            }
+        }
+
+
+        /**
+         * Parses an IDS XML file and updates the global idsParsedData.
+         * @param {string} xmlString - The content of the IDS XML file.
+         */
+        function parseIdsXml(xmlString) {
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(xmlString, 'application/xml');
+
+            if (xmlDoc.querySelector('parsererror')) {
+                console.error('Error parsing XML:', xmlDoc.querySelector('parsererror').textContent);
+                alert('Error parsing XML file. Please ensure it is valid IDS XML.');
+                idsParsedData = {};
+                return;
+            }
+
+            const idsNode = xmlDoc.querySelector('ids\\:ids, ids'); // Handle both with and without prefix
+            if (!idsNode) {
+                alert('Invalid IDS file: Missing <ids> root element.');
+                idsParsedData = {};
+                return;
+            }
+
+            idsParsedData = {
+                title: getXmlTextContent(idsNode, 'ids\\:title, title'),
+                version: getXmlTextContent(idsNode, 'ids\\:version, version'),
+                author: getXmlTextContent(idsNode, 'ids\\:author, author'),
+                date: getXmlTextContent(idsNode, 'ids\\:date, date'),
+                specifications: []
+            };
+
+            const specifications = xmlDoc.querySelectorAll('ids\\:specification, specification');
+            specifications.forEach(spec => {
+                const applicabilityNode = spec.querySelector('ids\\:applicability, applicability');
+                const propertyNode = spec.querySelector('ids\\:requirements ids\\:property, ids\\:property, requirements property, property'); // Adjust selector for property nested within requirements or direct
+
+                const currentSpec = {
+                    id: `spec-${Date.now()}-${Math.floor(Math.random() * 1000)}`, // Unique ID for internal tracking
+                    selected: true, // Default to selected
+                    spec: {
+                        name: spec.getAttribute('name') || '',
+                        description: spec.getAttribute('description') || '',
+                        documentation: spec.getAttribute('documentation') || '',
+                        auditId: spec.getAttribute('auditId') || '',
+                        version: spec.getAttribute('version') || '',
+                        ifcVersion: spec.getAttribute('ifcVersion') || '',
+                        identifier: spec.getAttribute('identifier') || ''
+                    },
+                    applicability: {
+                        entity: getXmlTextContent(applicabilityNode, 'ids\\:entity ids\\:name ids\\:simpleValue, entity name simpleValue') || '',
+                        predefinedType: applicabilityNode?.querySelector('ids\\:entity, entity')?.getAttribute('predefinedType') || '',
+                        minOccurs: parseInt(applicabilityNode?.getAttribute('minOccurs')) || 1,
+                        maxOccurs: applicabilityNode?.getAttribute('maxOccurs') || 'unbounded',
+                        classifications: Array.from(applicabilityNode?.querySelectorAll('ids\\:classification, classification') || []).map(cls => ({
+                            value: getXmlTextContent(cls, 'ids\\:value ids\\:simpleValue, value simpleValue'),
+                            system: getXmlTextContent(cls, 'ids\\:system ids\\:simpleValue, system simpleValue')
+                        })).filter(c => c.value)
+                    },
+                    property: {
+                        propertySet: getXmlTextContent(propertyNode, 'ids\\:propertySet ids\\:simpleValue, propertySet simpleValue') || '',
+                        name: getXmlTextContent(propertyNode, 'ids\\:baseName ids\\:simpleValue, baseName simpleValue') || '',
+                        minOccurs: parseInt(propertyNode?.getAttribute('minOccurs')) || 1,
+                        maxOccurs: propertyNode?.getAttribute('maxOccurs') || 'unbounded',
+                        dataType: propertyNode?.getAttribute('dataType') || '',
+                        measure: propertyNode?.getAttribute('measure') || '',
+                        unit: propertyNode?.getAttribute('unit') || '',
+                        uri: propertyNode?.getAttribute('uri') || '',
+                        cardinality: propertyNode?.getAttribute('cardinality') || '',
+                        valueConstraint: { type: 'none' }, // Default value constraint
+                        requiredValue: propertyNode?.querySelector('ids\\:value, value')?.getAttribute('required') === 'true',
+                        classifications: Array.from(propertyNode?.querySelectorAll('ids\\:classification, classification') || []).map(cls => ({
+                            value: getXmlTextContent(cls, 'ids\\:value ids\\:simpleValue, value simpleValue'),
+                            system: getXmlTextContent(cls, 'ids\\:system ids\\:simpleValue, system simpleValue')
+                        })).filter(c => c.value)
+                    }
+                };
+
+                // Parse value constraint details
+                const valueNode = propertyNode?.querySelector('ids\\:value, value');
+                if (valueNode) {
+                    const children = Array.from(valueNode.children);
+                    const xsString = children.find(child => child.localName === 'string');
+                    const xsDecimal = children.find(child => child.localName === 'decimal');
+                    const xsRestriction = children.find(child => child.localName === 'restriction');
+                    const xsBoolean = children.find(child => child.localName === 'boolean');
+
+                    if (xsString && xsString.hasAttribute('value')) {
+                        currentSpec.property.valueConstraint = {
+                            type: 'string',
+                            value: xsString.getAttribute('value')
+                        };
+                    } else if (xsDecimal && xsDecimal.hasAttribute('value')) {
+                        currentSpec.property.valueConstraint = {
+                            type: 'bounded',
+                            value: xsDecimal.getAttribute('value')
+                        };
+                    } else if (xsBoolean && xsBoolean.hasAttribute('value')) {
+                        currentSpec.property.valueConstraint = {
+                            type: 'boolean',
+                            value: xsBoolean.getAttribute('value') === 'true'
+                        };
+                    } else if (xsRestriction) {
+                        const patternNode = xsRestriction.querySelector('xs\\:pattern, pattern');
+                        const enumerations = Array.from(xsRestriction.querySelectorAll('xs\\:enumeration, enumeration'));
+
+                        if (patternNode && patternNode.hasAttribute('value')) {
+                            currentSpec.property.valueConstraint = {
+                                type: 'regex',
+                                pattern: patternNode.getAttribute('value'),
+                                expression: patternNode.getAttribute('value') // Store expression for display
+                            };
+                        } else if (enumerations.length > 0) {
+                            currentSpec.property.valueConstraint = {
+                                type: 'enumeration',
+                                enum: enumerations.map(e => e.getAttribute('value')).filter(Boolean)
+                            };
+                        } else {
+                            // Bounded restriction
+                            currentSpec.property.valueConstraint = {
+                                type: 'bounded',
+                                minInclusive: xsRestriction.getAttribute('minInclusive') || '',
+                                maxInclusive: xsRestriction.getAttribute('maxInclusive') || '',
+                                minExclusive: xsRestriction.getAttribute('minExclusive') || '',
+                                maxExclusive: xsRestriction.getAttribute('maxExclusive') || ''
+                            };
+                        }
+                    }
+                }
+                idsParsedData.specifications.push(currentSpec);
+            });
+        }
+
+
+        /**
+         * Parses an IFC file (simplified parsing for entity and property checks).
+         * For demonstration, this just extracts basic IfcProject/IfcBuilding/IfcBuildingStorey and their properties.
+         * In a real application, a full IFC parser (e.g., IfcOpenShell, xeokit-sdk) would be used.
+         * This simplified parser does NOT handle complex property sets or relationships, only direct attributes.
+         * @param {string} ifcContent - The content of the IFC file.
+         * @returns {object} A simplified representation of IFC entities and properties.
+         */
+        function parseIfcContent(ifcContent) {
+            const ifcData = {
+                entities: []
+            };
+
+            // This is a very simplistic regex-based parser.
+            // It will only find lines defining an entity (e.g., #123=IFCWALL...)
+            // and extract attributes defined directly in that line.
+            // It WILL NOT parse PSETs or complex relationships (e.g., IfcRelDefinesByProperties).
+            const entityRegex = /^#(\d+)=(\w+)\((.*)\);$/gm;
+            let match;
+            while ((match = entityRegex.exec(ifcContent)) !== null) {
+                const id = match[1];
+                const type = match[2];
+                const attributesString = match[3];
+
+                // Attempt to extract the GUID (first quoted string)
+                const firstQuotedStringMatch = attributesString.match(/'([^']+)'/);
+                let guid = '';
+                if (firstQuotedStringMatch && firstQuotedStringMatch[1]) {
+                    guid = firstQuotedStringMatch[1];
+                }
+
+                const entity = {
+                    id: id, // IFC ID
+                    guid: guid, // Element GUID
+                    type: type,
+                    properties: {},
+                    attributeValues: attributesString // Keep raw for sub-property check
+                };
+
+                // Attempt to parse some common attributes directly for entities
+                // This is highly specific and not robust for all IFC types
+                if (type === 'IFCPROJECT' || type === 'IFCBUILDING' || type === 'IFCBUILDINGSTOREY' ||
+                    type === 'IFCWALL' || type === 'IFCSLAB' || type === 'IFCDOOR' || type === 'IFCWINDOW' || type === 'IFCFURNITURE' || type === 'IFCSPACE' || type === 'IFCLIGHTFIXTURE') {
+                    const attributeParts = attributesString.split(/,(?![^()]*\))/); // Split by comma, but not inside parentheses
+
+                    // Example: Try to get a 'Name' property if it's typically the 2nd attribute after GUID
+                    if (attributeParts.length > 2) { // Changed from > 1 to > 2 as GUID is now the first
+                        let name = attributeParts[2].replace(/'/g, '').trim(); // Name is typically the third attribute now
+                        if (name && name !== '$') { // '$' often indicates undefined
+                            entity.properties['Name'] = name;
+                        }
+                    }
+
+                    // Attempt to extract "Tag" attribute if present
+                    const tagMatch = attributesString.match(/,(\w*?):(\w+)/); // Very basic for "TYPE:TAG" or "Tag"
+                    if (tagMatch && tagMatch[2]) {
+                        entity.properties['Tag'] = tagMatch[2].replace(/'/g, '').trim();
+                    }
+                }
+
+                ifcData.entities.push(entity);
+            }
+            return ifcData;
+        }
+
+        /**
+         * Calls the Gemini API for overall validation insights for a specification.
+         * @param {object} idsSpec - The IDS specification object.
+         * @param {Array<object>} ifcInstancesResults - Array of IFC instance results for this spec.
+         * @param {object} toggleSettings - Current state of validation toggles.
+         * @returns {Promise<string>} A promise that resolves with Gemini's simulated insight.
+         */
+        async function performGeminiValidation(idsSpec, ifcInstancesResults, toggleSettings) {
+            // Construct a prompt for Gemini, focusing on the overall specification and aggregated instance results.
+            const promptParts = [];
+            
+            promptParts.push("Analyze the compliance of IFC entities with the following IDS specification based on the provided validation results.");
+            promptParts.push("Provide a concise overall analysis (max 100 words) on whether the specification is largely met, why some instances might have failed, and offer potential next steps or deeper insights into the intent of the specification or the nature of the IFC data issues.");
+
+            promptParts.push("\n--- IDS Specification Details ---");
+            const idsDetails = {
+                "Specification Name": idsSpec.spec.name,
+                "Description": idsSpec.spec.description,
+                "Entity Type": idsSpec.applicability.entity,
+                "Property Set": idsSpec.property.propertySet,
+                "Property Name": idsSpec.property.name,
+                "Data Type": idsSpec.property.dataType,
+                "Measure": idsSpec.property.measure,
+                "Unit": idsSpec.property.unit,
+                "Value Constraint": formatValueConstraintForDisplay(idsSpec.property.valueConstraint)
+            };
+            for (const key in idsDetails) {
+                if (idsDetails[key] && idsDetails[key] !== 'N/A' && idsDetails[key].trim() !== '') {
+                    promptParts.push(`- ${key}: ${idsDetails[key]}`);
+                }
+            }
+
+            // Include toggle settings in the prompt
+            promptParts.push("\n--- Current User Validation Settings (Toggle States) ---");
+            promptParts.push(`- Check Entity Type: ${toggleSettings.checkEntityType ? 'Enabled' : 'Disabled'}`);
+            promptParts.push(`- Check Property Set: ${toggleSettings.checkPropertySet ? 'Enabled' : 'Disabled'}`);
+            promptParts.push(`- Check Property Name: ${toggleSettings.checkPropertyName ? 'Enabled' : 'Disabled'}`);
+            promptParts.push(`- Check Value Constraint: ${toggleSettings.checkValueConstraint ? 'Enabled' : 'Disabled'}`);
+            promptParts.push(`- Allow Lax Sub-Property Values: ${toggleSettings.allowLaxSubPropertyValues ? 'Enabled' : 'Disabled'}`);
+
+
+            promptParts.push("\n--- Aggregated IFC Instance Validation Results ---");
+            const totalInstances = ifcInstancesResults.length;
+            const passedInstances = ifcInstancesResults.filter(inst => inst.status.startsWith('Pass')).length;
+            const failedInstances = ifcInstancesResults.filter(inst => inst.status.startsWith('Fail')).length;
+            const skippedInstances = ifcInstancesResults.filter(inst => inst.status.startsWith('Skipped')).length;
+            const unspecifiedInstances = ifcInstancesResults.filter(inst => inst.status.startsWith('Unspecified')).length;
+
+            promptParts.push(`Total IFC Entities for this spec: ${totalInstances}`);
+            promptParts.push(`Passed: ${passedInstances}`);
+            promptParts.push(`Failed: ${failedInstances}`);
+            promptParts.push(`Skipped/Unspecified: ${skippedInstances + unspecifiedInstances}`);
+
+            if (failedInstances > 0) {
+                promptParts.push("\nCommon reasons for failure among instances (first few examples):");
+                ifcInstancesResults.filter(inst => inst.status.startsWith('Fail'))
+                                   .slice(0, 3) // Limit to first 3 examples
+                                   .forEach((inst, index) => {
+                                       promptParts.push(`  ${index + 1}. GUID: ${inst.guid || inst.id}, Reason: "${inst.reason}"`);
+                                   });
+            } else if (skippedInstances + unspecifiedInstances > 0 && failedInstances === 0) {
+                promptParts.push(`\nNote: This specification was entirely or partially skipped/unspecified during internal validation. Reason for skipping: ${ifcInstancesResults[0]?.reason || 'N/A'}`);
+            }
+
+
+            const prompt = promptParts.join('\n');
+            console.log("Gemini Prompt:", prompt); // For debugging
+
+            try {
+                // Simulate network delay
+                await new Promise(resolve => setTimeout(resolve, 2000)); 
+
+                // Call the Gemini API
+                let chatHistory = [];
+                chatHistory.push({ role: "user", parts: [{ text: prompt }] });
+                const payload = { contents: chatHistory };
+                const apiKey = "[REDACTED-SECRET]"; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                if (!response.ok) {
+                    const errorBody = await response.text();
+                    throw new Error(`API error: ${response.status} ${response.statusText} - ${errorBody}`);
+                }
+
+                const result = await response.json();
+
+                if (result.candidates && result.candidates.length > 0 &&
+                    result.candidates[0].content && result.candidates[0].content.parts &&
+                    result.candidates[0].content.parts.length > 0) {
+                    const text = result.candidates[0].content.parts[0].text;
+                    return text;
+                } else {
+                    return "Gemini: No analysis provided.";
+                }
+            } catch (error) {
+                console.error("Error calling Gemini API:", error);
+                return `Gemini Error: ${error.message}`;
+            }
+        }
+
+
+        /**
+         * Performs the compliance validation based on selected IDS specifications and IFC data.
+         * Now includes an optional Gemini validation step for failed/unspecified results.
+         */
+        async function validateCompliance() { // Made async to await Gemini calls
+            if (!idsFileContent || !ifcFileContent) {
+                alert('Please upload both IDS and IFC files first.');
+                return;
+            }
+
+            loadingSpinner.style.display = 'block';
+            validateBtn.disabled = true;
+            exportExcelBtn.disabled = true;
+            activateAiBtn.disabled = true; // Disable AI button during initial validation
+            validationResults = []; // Clear previous results
+            geminiLoadingIndicator.style.display = 'none'; // Hide at start of main validation
+
+            const selectedSpecs = idsParsedData.specifications.filter(s => s.selected);
+            const parsedIfcData = parseIfcContent(ifcFileContent);
+
+            if (selectedSpecs.length === 0) {
+                alert('No specifications selected for validation. Please select at least one.');
+                loadingSpinner.style.display = 'none';
+                validateBtn.disabled = false;
+                return;
+            }
+            if (parsedIfcData.entities.length === 0) {
+                alert('No IFC entities found in the uploaded IFC file for validation.');
+                loadingSpinner.style.display = 'none';
+                validateBtn.disabled = false;
+                return;
+            }
+
+            let passedCount = 0;
+            let failedCount = 0;
+            let skippedCount = 0;
+            let unspecifiedCount = 0;
+
+            // Capture current toggle settings
+            const currentToggleSettings = {
+                checkEntityType: checkEntityTypeToggle.checked,
+                checkPropertySet: checkPropertySetToggle.checked,
+                checkPropertyName: checkPropertyNameToggle.checked,
+                checkValueConstraint: checkValueConstraintToggle.checked,
+                allowLaxSubPropertyValues: allowLaxSubPropertyValuesToggle.checked
+            };
+
+
+            // --- Phase 1: Internal Rule-based Validation ---
+            for (const spec of selectedSpecs) {
+                const result = {
+                    id: spec.id, // Keep the original spec ID for lookup
+                    specName: spec.spec.name || 'Unnamed Specification',
+                    specDescription: spec.spec.description || 'No description',
+                    entity: spec.applicability.entity,
+                    propertySet: spec.property.propertySet,
+                    propertyName: spec.property.name,
+                    dataType: spec.property.dataType,
+                    measure: spec.property.measure,
+                    unit: spec.property.unit,
+                    valueConstraint: formatValueConstraintForDisplay(spec.property.valueConstraint),
+                    status: 'Unspecified', // Default status for current iteration
+                    ifcInstances: [],
+                    geminiOverallInsight: 'N/A' // Initialize Gemini insight
+                };
+
+                // Filter IFC entities based on the IDS entity type
+                const matchingIfcEntities = parsedIfcData.entities.filter(ifcEntity =>
+                    ifcEntity.type.toUpperCase() === spec.applicability.entity.toUpperCase()
+                );
+
+                // --- Global Toggle Checks & Entity Type Validation ---
+                // If 'Check Entity Type' is enabled, and no matching IFC entities are found, then this spec fails entity check.
+                if (currentToggleSettings.checkEntityType) {
+                    if (matchingIfcEntities.length === 0) {
+                        result.status = 'Fail'; // Changed from Skipped to Fail if entity type is mandatory and not found
+                        result.ifcInstances.push({
+                            id: 'N/A', guid: 'N/A', type: spec.applicability.entity,
+                            name: 'N/A', tag: 'N/A', status: 'Fail',
+                            reason: `Required IFC entity '${spec.applicability.entity}' not found in model (Entity Type Check Enabled).`,
+                            ifcPropertyValue: 'N/A'
+                        });
+                        failedCount++;
+                        validationResults.push(result);
+                        continue; // Move to the next spec
+                    }
+                } else {
+                    // If 'Check Entity Type' is disabled by user, this IDS spec's entity requirement is ignored.
+                    // If there are no matching IFC entities, we can't proceed with property checks either, so skip.
+                    if (matchingIfcEntities.length === 0) {
+                         result.status = 'Skipped (No matching IFC entities found, and Entity Type Check disabled, cannot proceed with property validation)';
+                         result.ifcInstances.push({
+                            id: 'N/A', guid: 'N/A', type: spec.applicability.entity,
+                            name: 'N/A', tag: 'N/A', status: 'Skipped',
+                            reason: 'No IFC entities found for this IDS entity type, and entity type validation is disabled by user. Cannot perform further property checks.',
+                            ifcPropertyValue: 'N/A'
+                        });
+                        skippedCount++;
+                        validationResults.push(result);
+                        continue; // Move to next spec
+                    }
+                }
+
+                // --- Scenario: IDS has no property info AND user disables property-related checks ---
+                const noPropertyChecksEnabledByUser = !currentToggleSettings.checkPropertySet && !currentToggleSettings.checkPropertyName && !currentToggleSettings.checkValueConstraint;
+                const idsHasNoPropertyInfo = !spec.property.name.trim() && !spec.property.propertySet.trim() && spec.property.valueConstraint.type === 'none';
+
+                if (noPropertyChecksEnabledByUser && idsHasNoPropertyInfo) {
+                    // This is the "entity presence only" scenario based on both IDS intent and user settings
+                    result.status = 'Pass'; // Entity presence already confirmed by matchingIfcEntities.length > 0
+                    result.ifcInstances.push({
+                        id: 'N/A', guid: 'N/A', type: spec.applicability.entity,
+                        name: 'N/A', tag: 'N/A', status: 'Pass',
+                        reason: `IFC entity '${spec.applicability.entity}' found. Property/Value checks bypassed as per IDS intent and user settings.`,
+                        ifcPropertyValue: 'N/A'
+                    });
+                    passedCount++;
+                    result.instancePassCount = matchingIfcEntities.length;
+                    result.instanceFailCount = 0;
+                    result.totalInstances = matchingIfcEntities.length;
+                    validationResults.push(result);
+                    continue; // Move to the next spec
+                }
+
+                // --- Detailed Property & Value Validation (if relevant toggles are ON or IDS has property info) ---
+                let instancePassCount = 0;
+                let instanceFailCount = 0;
+
+                for (const ifcEntity of matchingIfcEntities) {
+                    let instanceStatus = 'Pass'; // Assume pass unless a check fails
+                    let failureReason = '';
+                    let currentIfcPropertyValue = ''; // The value we actually found in IFC for IDS property name
+
+                    // Attempt to find the property value in IFC for the IDS-specified property name
+                    let foundIfcPropertyValue = ifcEntity.properties[spec.property.name];
+
+                    // If not found in direct properties, try searching in raw attribute values if lax check allowed
+                    if (!foundIfcPropertyValue && currentToggleSettings.allowLaxSubPropertyValues && currentToggleSettings.checkValueConstraint) {
+                        const subPropertyMatch = ifcEntity.attributeValues.match(new RegExp(`${spec.property.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[^,=\\s]*[=]?\\s*|[^,]*?)['"]?([^'"]+)['"]?`, 'i'));
+                        if (subPropertyMatch && subPropertyMatch[1] && subPropertyMatch[1].trim() !== '$') {
+                            foundIfcPropertyValue = subPropertyMatch[1].trim();
+                        }
+                    }
+                    // Set currentIfcPropertyValue for display/Gemini context
+                    currentIfcPropertyValue = foundIfcPropertyValue !== undefined && foundIfcPropertyValue !== null && foundIfcPropertyValue !== 'Exists' && foundIfcPropertyValue.trim() !== '$' ? foundIfcPropertyValue.trim() : '';
+
+                    // --- Check Property Set ---
+                    if (currentToggleSettings.checkPropertySet) {
+                        if (!spec.property.propertySet.trim()) {
+                            instanceStatus = 'Skipped';
+                            failureReason = 'IDS Property Set is blank, but "Check Property Set" is enabled. Cannot validate property set for this spec.';
+                        } else {
+                            // Simplified Property Set check: Requires property name to be found for now.
+                            // A more robust solution would require actual IFC Pset parsing.
+                            if (!currentIfcPropertyValue && spec.property.minOccurs > 0) { // If property not found but required
+                                instanceStatus = 'Fail';
+                                failureReason = `Required Property Set '${spec.property.propertySet}' or its Property Name '${spec.property.name}' not found in IFC instance.`;
+                            } else if (!currentIfcPropertyValue && spec.property.minOccurs === 0) { // If property not found but optional
+                                instanceStatus = 'Pass (Optional Property Set/Name not found)';
+                                failureReason = `Optional Property Set '${spec.property.propertySet}' or its Property Name '${spec.property.name}' not found.`;
+                            }
+                            // If currentIfcPropertyValue is found, it implicitly means the Property Set (and Name) are considered "present" by this simplified parser.
+                        }
+                    }
+
+                    // --- Check Property Name ---
+                    // Only perform if not already skipped for Property Set validation and toggle is enabled
+                    if (currentToggleSettings.checkPropertyName && instanceStatus.startsWith('Pass')) {
+                        if (!spec.property.name.trim()) {
+                            instanceStatus = 'Skipped';
+                            failureReason = 'IDS Property Name is blank, but "Check Property Name" is enabled. Cannot validate property name for this spec.';
+                        } else if (!currentIfcPropertyValue && spec.property.minOccurs > 0) { // If property not found but required
+                            instanceStatus = 'Fail';
+                            failureReason = `Required Property Name '${spec.property.name}' not found in IFC instance.`;
+                        } else if (!currentIfcPropertyValue && spec.property.minOccurs === 0) { // If property not found but optional
+                            instanceStatus = 'Pass (Optional Property Name not found)';
+                            failureReason = `Optional Property Name '${spec.property.name}' not found.`;
+                        }
+                    }
+                    
+                    // --- Check Value Constraint ---
+                    // Only perform if current instance status is still 'Pass' (meaning previous checks passed or were skipped)
+                    if (currentToggleSettings.checkValueConstraint && instanceStatus.startsWith('Pass')) {
+                        if (spec.property.valueConstraint && spec.property.valueConstraint.type !== 'none') {
+                            if (currentIfcPropertyValue) { // Only check value if a value was actually found in IFC
+                                const constraint = spec.property.valueConstraint;
+                                let passesValueCheck = true;
+                                let valueCheckReason = '';
+
+                                switch (constraint.type) {
+                                    case 'string':
+                                        if (currentIfcPropertyValue.toLowerCase() !== (constraint.value || '').toLowerCase()) {
+                                            passesValueCheck = false;
+                                            valueCheckReason = `Value "${currentIfcPropertyValue}" does not exactly match required value "${constraint.value}".`;
+                                        }
+                                        break;
+                                    case 'regex':
+                                        try {
+                                            const regex = new RegExp(constraint.pattern || constraint.expression);
+                                            if (!regex.test(currentIfcPropertyValue)) {
+                                                passesValueCheck = false;
+                                                valueCheckReason = `Value "${currentIfcPropertyValue}" does not match regex pattern "${constraint.pattern || constraint.expression}".`;
+                                            }
+                                        } catch (e) {
+                                            passesValueCheck = false;
+                                            valueCheckReason = `Invalid regex pattern in IDS: ${e.message}`;
+                                        }
+                                        break;
+                                    case 'enumeration':
+                                        if (!(constraint.enum || []).some(enumVal => enumVal.toLowerCase() === currentIfcPropertyValue.toLowerCase())) {
+                                            passesValueCheck = false;
+                                            valueCheckReason = `Value "${currentIfcPropertyValue}" not found in allowed enumeration values: [${(constraint.enum || []).join(', ')}].`;
+                                        }
+                                        break;
+                                    case 'bounded':
+                                        const numValue = parseFloat(currentIfcPropertyValue);
+                                        if (isNaN(numValue)) {
+                                            passesValueCheck = false;
+                                            valueCheckReason = `Value "${currentIfcPropertyValue}" is not a valid number for bounded constraint.`;
+                                        } else {
+                                            if (constraint.minInclusive && numValue < parseFloat(constraint.minInclusive)) passesValueCheck = false;
+                                            if (constraint.maxInclusive && numValue > parseFloat(constraint.maxInclusive)) passesValueCheck = false;
+                                            if (constraint.minExclusive && numValue <= parseFloat(constraint.minExclusive)) passesValueCheck = false;
+                                            if (constraint.maxExclusive && numValue >= parseFloat(constraint.maxExclusive)) passesValueCheck = false;
+                                            if (constraint.value && numValue !== parseFloat(constraint.value)) passesValueCheck = false;
+                                            if (!passesValueCheck) valueCheckReason = `Value "${currentIfcPropertyValue}" is outside specified bounds.`;
+                                        }
+                                        break;
+                                    case 'boolean':
+                                        if (String(currentIfcPropertyValue).toLowerCase() !== String(constraint.value).toLowerCase()) {
+                                            passesValueCheck = false;
+                                            valueCheckReason = `Value "${currentIfcPropertyValue}" does not match required boolean value "${constraint.value}".`;
+                                        }
+                                        break;
+                                    default:
+                                        passesValueCheck = false;
+                                        valueCheckReason = 'Unsupported value constraint type. Skipped value validation.';
+                                        break;
+                                }
+
+                                if (!passesValueCheck) {
+                                    instanceStatus = 'Fail';
+                                    failureReason = valueCheckReason;
+                                }
+                            } else { // currentIfcPropertyValue is empty, but value constraint is enabled and present in IDS
+                                if (spec.property.requiredValue || spec.property.minOccurs > 0) {
+                                    instanceStatus = 'Fail';
+                                    failureReason = 'Property value is required by IDS and a constraint is present, but no value found in IFC instance.';
+                                } else {
+                                     instanceStatus = 'Pass (Value constraint not applicable as optional property value not found)';
+                                     failureReason = '';
+                                }
+                            }
+                        } else { // Check Value Constraint is enabled, but IDS has no specific value constraint
+                            if (spec.property.requiredValue && !currentIfcPropertyValue) {
+                                instanceStatus = 'Fail';
+                                failureReason = 'Property value is required by IDS, but not found in IFC instance (no specific value constraint).';
+                            } else if (!spec.property.requiredValue && !currentIfcPropertyValue) {
+                                instanceStatus = 'Pass (Value not required and not found)';
+                                failureReason = '';
+                            }
+                        }
+                    }
+
+                    // Final check on instance status for counters
+                    const finalInstanceStatusReason = failureReason || `IFC entity '${ifcEntity.type}' is compliant.`;
+
+                    const finalIfcInstance = {
+                        id: ifcEntity.id,
+                        guid: ifcEntity.guid,
+                        type: ifcEntity.type,
+                        name: ifcEntity.properties['Name'] || '',
+                        tag: ifcEntity.properties['Tag'] || '',
+                        status: instanceStatus,
+                        reason: finalInstanceStatusReason,
+                        ifcPropertyValue: currentIfcPropertyValue // The actual value found/tested
+                    };
+                    result.ifcInstances.push(finalIfcInstance);
+
+                    if (instanceStatus.startsWith('Pass')) {
+                        instancePassCount++;
+                    } else {
+                        instanceFailCount++;
+                    }
+                } // End of ifcEntity loop
+
+                if (instanceFailCount > 0) {
+                    result.status = 'Fail';
+                    failedCount++;
+                } else if (instancePassCount > 0 && instanceFailCount === 0) {
+                    result.status = 'Pass';
+                    passedCount++;
+                } else if (matchingIfcEntities.length > 0 && instancePassCount === 0 && instanceFailCount === 0) {
+                    result.status = 'Skipped (All instances bypassed value validation or unhandled)';
+                    skippedCount++;
+                } else {
+                    result.status = 'Unspecified (Mixed or unhandled instance statuses)';
+                    unspecifiedCount++;
+                }
+
+                result.instancePassCount = instancePassCount;
+                result.instanceFailCount = instanceFailCount;
+                result.totalInstances = matchingIfcEntities.length;
+
+                validationResults.push(result);
+            }
+
+            // Update summary statistics
+            updateSummary(passedCount, failedCount, skippedCount, unspecifiedCount);
+
+            // Display results
+            displayValidationResults();
+
+            loadingSpinner.style.display = 'none';
+            validateBtn.disabled = false;
+            exportExcelBtn.disabled = false;
+            // Enable AI button only after initial validation results are present
+            if (validationResults.length > 0) {
+                activateAiBtn.disabled = false;
+            }
+        }
+
+        /**
+         * Function to activate and perform AI explanation.
+         */
+        async function generateAiExplanation() {
+            if (validationResults.length === 0) {
+                alert('Please run validation first to generate results for AI explanation.');
+                return;
+            }
+
+            // Show confirmation prompt
+            const confirmAi = confirm('Generating Explanation. This process may take a while depending on the number of items checked. Do you want to continue?');
+            if (!confirmAi) {
+                return;
+            }
+
+            geminiLoadingIndicator.textContent = 'Generating compliance explanation... This may take a while.';
+            geminiLoadingIndicator.style.display = 'block';
+            activateAiBtn.disabled = true; // Disable button during AI processing
+            validateBtn.disabled = true; // Disable validate button
+            exportExcelBtn.disabled = true; // Disable export button
+
+            const currentToggleSettings = { // Need to pass these to Gemini for context
+                checkEntityType: checkEntityTypeToggle.checked,
+                checkPropertySet: checkPropertySetToggle.checked,
+                checkPropertyName: checkPropertyNameToggle.checked,
+                checkValueConstraint: checkValueConstraintToggle.checked,
+                allowLaxSubPropertyValues: allowLaxSubPropertyValuesToggle.checked
+            };
+
+            for (const result of validationResults) {
+                // Only call Gemini for specs that failed, were skipped, or had unspecified issues
+                if (result.status.startsWith('Fail') || result.status.startsWith('Unspecified') || result.status.startsWith('Skipped')) {
+                    const originalSpec = idsParsedData.specifications.find(s => s.id === result.id);
+                    if (originalSpec) {
+                        result.geminiOverallInsight = await performGeminiValidation(originalSpec, result.ifcInstances, currentToggleSettings);
+                    } else {
+                        result.geminiOverallInsight = "Gemini: Could not find original IDS spec for detailed analysis.";
+                    }
+                }
+            }
+
+            geminiLoadingIndicator.style.display = 'none';
+            activateAiBtn.disabled = false; // Re-enable button after AI processing
+            validateBtn.disabled = false;
+            exportExcelBtn.disabled = false;
+            displayValidationResults(); // Re-render results to show AI insights
+        }
+
+        /**
+         * Updates the summary section with validation counts and percentage.
+         * @param {number} passed - Number of passed specifications.
+         * @param {number} failed - Number of failed specifications.
+         * @param {number} skipped - Number of skipped specifications.
+         * @param {number} unspecified - Number of unspecified specifications.
+         */
+        function updateSummary(passed, failed, skipped, unspecified) {
+            summarySection.classList.remove('hidden');
+            passCountSpan.textContent = `${passed} Passed`;
+            failCountSpan.textContent = `${failed} Failed`;
+            skippedCountSpan.textContent = `${skipped} Skipped`;
+            unspecifiedCountSpan.textContent = `${unspecified} Unspecified`;
+
+            const totalValidatedSpecs = passed + failed; // Only count specs that actually ran checks
+            let compliancePercentageValue = 0;
+            if (totalValidatedSpecs > 0) {
+                compliancePercentageValue = (passed / totalValidatedSpecs) * 100;
+            }
+            compliancePercentage.textContent = `${compliancePercentageValue.toFixed(2)}% Compliant`;
+
+            complianceBar.style.width = `${compliancePercentageValue}%`;
+            if (compliancePercentageValue >= 80) {
+                complianceBar.className = 'summary-percentage-bar bg-green-500';
+            } else if (compliancePercentageValue >= 50) {
+                complianceBar.className = 'summary-percentage-bar bg-yellow-500';
+            } else {
+                complianceBar.className = 'summary-percentage-bar bg-red-500';
+            }
+        }
+
+        /**
+         * Renders the validation results in the results content area.
+         */
+        function displayValidationResults() {
+            validationResultsContentDiv.innerHTML = ''; // Clear previous results
+            const searchTerm = resultsSearchInput.value.toLowerCase();
+
+            if (validationResults.length === 0) {
+                validationResultsContentDiv.innerHTML = '<p class="text-gray-500">No validation results to display yet.</p>';
+                return;
+            }
+
+            validationResults.forEach(result => {
+                const section = document.createElement('div');
+                section.className = 'validation-section mb-4';
+
+                const statusClass = {
+                    'Pass': 'status-pass',
+                    'Fail': 'status-fail',
+                    'Skipped': 'status-skipped',
+                    'Unspecified': 'status-unspecified'
+                }[result.status] || '';
+
+                const statusText = result.status;
+
+                const infoDiv = document.createElement('div');
+                infoDiv.className = 'section-info flex-1';
+                infoDiv.innerHTML = `
+                    <h3 class="font-bold text-lg mb-2 text-blue-700">${highlightText(result.specName, searchTerm)}</h3>
+                    <p class="text-sm text-gray-700 mb-1"><strong>Description:</strong> ${highlightText(result.specDescription, searchTerm)}</p>
+                    <p class="text-sm text-gray-700 mb-1"><strong>Entity:</strong> ${highlightText(result.entity, searchTerm)}</p>
+                    <p class="text-sm text-gray-700 mb-1"><strong>Property Set:</strong> ${highlightText(result.propertySet, searchTerm)}</p>
+                    <p class="text-sm text-gray-700 mb-1"><strong>Property Name:</strong> ${highlightText(result.propertyName, searchTerm)}</p>
+                    <p class="text-sm text-gray-700 mb-1"><strong>Data Type:</strong> ${highlightText(result.dataType, searchTerm)}</p>
+                    <p class="text-sm text-gray-700 mb-1"><strong>Measure:</strong> ${highlightText(result.measure, searchTerm)}</p>
+                    <p class="text-sm text-gray-700 mb-1"><strong>Unit:</strong> ${highlightText(result.unit, searchTerm)}</p>
+                    <p class="text-sm text-gray-700 mb-1"><strong>Value Constraint:</strong> ${highlightText(result.valueConstraint, searchTerm)}</p>
+                    <p class="text-md font-bold mt-2 ${statusClass}">Overall Status: ${statusText}</p>
+                `;
+
+                // Add Gemini Overall Insight if available
+                if (result.geminiOverallInsight && result.geminiOverallInsight !== 'N/A') {
+                    const geminiDetails = document.createElement('details');
+                    geminiDetails.className = 'mt-3';
+                    const geminiSummary = document.createElement('summary');
+                    geminiSummary.className = 'text-blue-600 font-semibold cursor-pointer flex items-center';
+                    geminiSummary.innerHTML = `Explanation <span class="text-gray-500 text-sm ml-2">(Click to ${geminiDetails.open ? 'collapse' : 'expand'})</span>`;
+                    geminiDetails.appendChild(geminiSummary);
+                    const geminiContent = document.createElement('p');
+                    geminiContent.className = 'text-sm text-gray-800 mt-2 p-2 bg-blue-50 rounded-md border border-blue-200';
+                    geminiContent.innerHTML = highlightText(result.geminiOverallInsight, searchTerm);
+                    geminiDetails.appendChild(geminiContent);
+                    infoDiv.appendChild(geminiDetails);
+                }
+
+                section.appendChild(infoDiv);
+
+                const resultsDivInner = document.createElement('div');
+                resultsDivInner.className = 'section-results flex-2';
+
+                // Display individual IFC instance results if available
+                if (result.ifcInstances && result.ifcInstances.length > 0) {
+                    // Summary of passed/failed elements for this spec
+                    let instanceSummaryHtml = `
+                        <p class="text-base text-gray-800 mb-2">
+                            Elements Passed: <span class="font-semibold text-green-700">${result.instancePassCount}</span> / <span class="font-semibold">${result.totalInstances}</span>
+                        </p>
+                        <p class="text-base text-gray-800 mb-2">
+                            Elements Failed: <span class="font-semibold text-red-700">${result.instanceFailCount}</span> / <span class="font-semibold">${result.totalInstances}</span>
+                        </p>
+                    `;
+                    resultsDivInner.innerHTML += instanceSummaryHtml;
+                    resultsDivInner.innerHTML += `<h4 class="font-semibold text-md mb-2 text-gray-800">IFC Instance Details:</h4>`;
+                    
+                    // Filter instances based on search term
+                    const filteredInstances = result.ifcInstances.filter(instance => {
+                        return (instance.guid || instance.id).toLowerCase().includes(searchTerm) ||
+                               instance.type.toLowerCase().includes(searchTerm) ||
+                               instance.status.toLowerCase().includes(searchTerm) ||
+                               (instance.reason || '').toLowerCase().includes(searchTerm) ||
+                               (instance.name || '').toLowerCase().includes(searchTerm) || // Search name
+                               (instance.tag || '').toLowerCase().includes(searchTerm); // Search tag
+                    });
+
+                    if (filteredInstances.length > 0) {
+                        const instanceDetails = document.createElement('details');
+                        // Collapse by default unless a search term is active and matches
+                        instanceDetails.open = (searchTerm !== '' && filteredInstances.length < result.ifcInstances.length); // Open if search is active and it's a filtered list
+
+                        const instanceSummary = document.createElement('summary');
+                        const totalElementsMsg = filteredInstances.length < result.totalInstances ?
+                            `Showing ${filteredInstances.length} of ${result.totalInstances} elements (filtered by search)` :
+                            `Displaying all ${result.totalInstances} elements`;
+                        instanceSummary.innerHTML = `
+                            ${totalElementsMsg} <span class="text-gray-500 text-sm ml-2">(Click to ${instanceDetails.open ? 'collapse' : 'expand'})</span>
+                        `;
+                        instanceDetails.appendChild(instanceSummary);
+
+                        const instanceTable = document.createElement('table');
+                        instanceTable.className = 'results-table';
+                        instanceTable.innerHTML = `
+                            <thead>
+                                <tr>
+                                    <th>IFC Type</th>
+                                    <th>Name</th>
+                                    <th>Tag</th>
+                                    <th>Element GUID</th>
+                                    <th>Status</th>
+                                    <th>Reason</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${filteredInstances.map(instance => {
+                                    const instanceStatusClass = {
+                                        'Pass': 'success-text',
+                                        'Fail': 'error-text',
+                                        'Skipped': 'warning-text',
+                                        'Unspecified': 'warning-text',
+                                        'Pass (Value not required)': 'success-text',
+                                        'Pass (Property exists and is required)': 'success-text',
+                                        'Pass (Property exists)': 'success-text'
+                                    }[instance.status] || '';
+                                    return `
+                                        <tr>
+                                            <td>${highlightText(instance.type, searchTerm)}</td>
+                                            <td>${highlightText(instance.name, searchTerm)}</td>
+                                            <td>${highlightText(instance.tag, searchTerm)}</td>
+                                            <td>${highlightText(instance.guid || instance.id, searchTerm)}</td>
+                                            <td class="${instanceStatusClass}">${highlightText(instance.status, searchTerm)}</td>
+                                            <td>${highlightText(instance.reason, searchTerm)}</td>
+                                        </tr>
+                                    `;
+                                }).join('')}
+                            </tbody>
+                        `;
+                        instanceDetails.appendChild(instanceTable);
+                        resultsDivInner.appendChild(instanceDetails);
+
+                        if (filteredInstances.length === 0 && searchTerm !== '') {
+                             resultsDivInner.innerHTML += `<p class="text-gray-600">No IFC instances match your search term for this specification.</p>`;
+                        }
+
+                    } else if (result.status.startsWith('Skipped')) {
+                        resultsDivInner.innerHTML += `<p class="text-gray-600">${highlightText(result.status, searchTerm)}</p>`;
+                    } else {
+                        resultsDivInner.innerHTML += `<p class="text-gray-600">No IFC instances found matching this specification's entity type.</p>`;
+                    }
+                } else if (result.status.startsWith('Skipped')) {
+                     resultsDivInner.innerHTML += `<p class="text-gray-600">${highlightText(result.status, searchTerm)}</p>`;
+                } else {
+                     resultsDivInner.innerHTML += `<p class="text-gray-600">No IFC instances found matching this specification's entity type.</p>`;
+                }
+                section.appendChild(resultsDivInner);
+                validationResultsContentDiv.appendChild(section);
+            });
+            currentResultsHtml = validationResultsContentDiv.innerHTML; // Store HTML for re-highlighting
+        }
+
+        /**
+         * Highlights the given text within a string.
+         * @param {string} text - The original text.
+         * @param {string} searchTerm - The term to highlight.
+         * @returns {string} The text with `<span>` tags for highlighting.
+         */
+        function highlightText(text, searchTerm) {
+            const safeText = String(text || ''); // Ensure text is a string
+            const safeSearchTerm = String(searchTerm || ''); // Ensure searchTerm is a string
+            if (!safeSearchTerm) return safeText;
+            const regex = new RegExp(`(${safeSearchTerm})`, 'gi');
+            return safeText.replace(regex, '<span class="highlight">$1</span>');
+        }
+
+
+        // --- Event Listeners ---
+
+        // IDS File Upload
+        idsFileInput.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (file) {
+                idsFileNameSpan.textContent = file.name;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    idsFileContent = e.target.result;
+                    parseIdsXml(idsFileContent); // Parse the IDS file
+                    populateSidebar(); // Populate sidebar with parsed data
+                    if (idsFileContent && ifcFileContent) {
+                        validateBtn.disabled = false;
+                        exportExcelBtn.disabled = false;
+                    }
+                    activateAiBtn.disabled = true; // Keep AI button disabled until validation is run
+                };
+                reader.readAsText(file);
+            } else {
+                idsFileNameSpan.textContent = 'No file chosen';
+                idsFileContent = null;
+                idsParsedData = {};
+                populateSidebar(); // Clear sidebar
+                validateBtn.disabled = true;
+                exportExcelBtn.disabled = true;
+                activateAiBtn.disabled = true;
+            }
+        });
+
+        // IFC File Upload
+        ifcFileInput.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (file) {
+                ifcFileNameSpan.textContent = file.name;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    ifcFileContent = e.target.result;
+                    if (idsFileContent && ifcFileContent) {
+                        validateBtn.disabled = false;
+                        exportExcelBtn.disabled = false;
+                    }
+                    activateAiBtn.disabled = true; // Keep AI button disabled until validation is run
+                };
+                reader.readAsText(file);
+            } else {
+                ifcFileNameSpan.textContent = 'No file chosen';
+                ifcFileContent = null;
+                validateBtn.disabled = true;
+                exportExcelBtn.disabled = true;
+                activateAiBtn.disabled = true;
+            }
+        });
+
+        // Validate Button Click
+        validateBtn.addEventListener('click', validateCompliance);
+
+        // Export to Excel Button Click
+        exportExcelBtn.addEventListener('click', () => {
+            if (validationResults.length === 0) {
+                alert('No validation results to export. Please run validation first.');
+                return;
+            }
+
+            // Create a flat array of all instance failures and passes for the Excel sheet
+            const exportData = [];
+            validationResults.forEach(specResult => {
+                if (specResult.ifcInstances && specResult.ifcInstances.length > 0) {
+                    specResult.ifcInstances.forEach(instance => {
+                        exportData.push({
+                            'IDS Specification Name': specResult.specName,
+                            'IDS Description': specResult.specDescription,
+                            'IDS Entity': specResult.entity,
+                            'IDS Property Set': specResult.propertySet,
+                            'IDS Property Name': specResult.propertyName,
+                            'IDS Value Constraint': specResult.valueConstraint,
+                            'IFC Element Type': instance.type,
+                            'IFC Element Name': instance.name,
+                            'IFC Element Tag': instance.tag,
+                            'IFC Element GUID': instance.guid || instance.id,
+                            'IFC Property Value Found': instance.ifcPropertyValue, // New column
+                            'Compliance Status (Instance)': instance.status,
+                            'Reason for Status': instance.reason,
+                            'Gemini Overall Insight for Spec': specResult.geminiOverallInsight // Include Gemini insight
+                        });
+                    });
+                } else {
+                    // Handle specs with no matching IFC instances or skipped status
+                    exportData.push({
+                        'IDS Specification Name': specResult.specName,
+                        'IDS Description': specResult.specDescription,
+                        'IDS Entity': specResult.entity,
+                        'IDS Property Set': specResult.propertySet,
+                        'IDS Property Name': specResult.propertyName,
+                        'IDS Value Constraint': specResult.valueConstraint,
+                        'IFC Element Type': 'N/A',
+                        'IFC Element Name': 'N/A',
+                        'IFC Element Tag': 'N/A',
+                        'IFC Element GUID': 'N/A',
+                        'IFC Property Value Found': 'N/A',
+                        'Compliance Status (Instance)': specResult.status, // Use overall spec status if no instances
+                        'Reason for Status': specResult.ifcInstances[0]?.reason || 'No matching IFC instances or skipped.',
+                        'Gemini Overall Insight for Spec': specResult.geminiOverallInsight
+                    });
+                }
+            });
+
+            const ws = XLSX.utils.json_to_sheet(exportData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Compliance Report");
+            XLSX.writeFile(wb, "IFC_IDS_Compliance_Report.xlsx");
+            alert('Exported validation results to IFC_IDS_Compliance_Report.xlsx');
+        });
+
+
+        // Add event listeners for the new toggles to trigger validation
+        checkEntityTypeToggle.addEventListener('change', validateCompliance);
+        checkPropertySetToggle.addEventListener('change', validateCompliance);
+        checkPropertyNameToggle.addEventListener('change', validateCompliance);
+        checkValueConstraintToggle.addEventListener('change', validateCompliance);
+        allowLaxSubPropertyValuesToggle.addEventListener('change', validateCompliance);
+
+        // Sidebar Search Functionality
+        sidebarSearchInput.addEventListener('input', (event) => {
+            populateSidebar(event.target.value);
+        });
+
+        // --- Results Search Functionality ---
+        resultsSearchInput.addEventListener('input', () => {
+            // Re-render the existing results with the new search term
+            // The validateBtn click listener already has the logic to re-render with highlighting
+            // So we can just trigger it (or a simplified version if full validation is too slow)
+            // For simplicity in this demo, let's just re-inject the stored HTML with highlighting.
+            if (validationResults.length > 0) { // Only re-render if results exist
+                displayValidationResults(); // This will re-render with highlighting based on resultsSearchInput.value
+            }
+        });
+
+        // Event listener for the new AI activation button
+        activateAiBtn.addEventListener('click', generateAiExplanation);
+
+
+        // Initial population of sidebar on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            // This will also be called by idsFileInput's change event if a file is loaded
+            // but for initial empty state, it populates placeholder.
+            populateSidebar();
+            // Ensure AI button is disabled on initial load
+            activateAiBtn.disabled = true;
+        });
+
+    </script>
+</body>
+</html>
